@@ -32,7 +32,7 @@ A QR-based digital menu with an admin dashboard for managing menu items, photos,
 
 Open `http://localhost:3000` for the guest menu and `http://localhost:3000/admin` for the admin dashboard.
 
-In the admin dashboard, use **Add category** beside **Add dish** to open the category form. Food and starter items require a description; drink and beverage items do not. Delete categories from **Manage categories**; deleting a category also permanently deletes its dishes.
+In the admin dashboard, use **Add category** beside **Add dish** to open the category form. Food and starter items require a description; drink and beverage items do not. Delete categories from the category selector. Menu categories and dishes have independent drag-and-drop ordering controls.
 
 Guest selections expire after 10 minutes without activity. Deleting a category or dish also removes it from saved guest selections.
 
@@ -62,6 +62,10 @@ npm start
 
 For deployment, configure the same environment variables in the hosting provider and apply committed migrations with `npx prisma migrate deploy` before serving traffic.
 
+## Optional Waiter Module
+
+The separate waiter sign-in and orders placeholder are an optional add-on. Set `ENABLE_WAITER=true`, `WAITER_USERNAME`, and `WAITER_PASSWORD` in the deployment environment to enable `/waiter`; when the flag is missing or not `true`, `/waiter` and `/waiter/login` return 404. The waiter portal uses `ADMIN_SESSION_SECRET` (at least 32 characters) to sign its separate 12-hour session cookie. These settings are independent of admin credentials, and the admin routes and sign-in are unchanged.
+
 ## Vercel Photo Storage
 
-Menu photos need persistent storage in production. In the Vercel project, create a **public Blob** store from the Storage tab and connect it to the project for Production and Preview. Vercel provides the storage credentials to the deployment; redeploy after connecting the store. Local development continues to save photos under `public/uploads`.
+Menu photos need persistent storage in production. In the Vercel project, create a **public Blob** store from the Storage tab and connect it to the project for Production and Preview. Vercel provides the token automatically. Uploads are optimized as WebP images before they are stored.

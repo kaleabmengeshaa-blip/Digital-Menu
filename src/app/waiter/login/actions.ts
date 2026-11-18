@@ -1,0 +1,53 @@
+'use server';
+
+import { redirect } from 'next/navigation';
+import { isWaiterEnabled } from '@/lib/features';
+import {
+  clearWaiterSession,
+  createWaiterSession,
+  isWaiterAuthConfigured,
+  verifyWaiterCredentials,
+} from '@/lib/waiter-auth';
+import { clearLoginFailures, getLoginLockMinutes, recordLoginFailure } from '@/lib/login-rate-limit';
+
+type LoginState = { message: string };
+
+function lockedMessage(minutes: number) {
+  return `Too many failed attempts. Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
+}
+
+export async function loginWaiter(_previousState: LoginState, formData: FormData): Promise<LoginState> {
+  if (!isWaiterEnabled()) redirect('/waiter/login');
+  if (!isWaiterAuthConfigured()) {
+    return {
+      message: 'Waiter login is not configured. Set WAITER_USERNAME, WAITER_PASSWORD, and ADMIN_SESSION_SECRET, then restart the server.',
+    };
+  }
+
+  const username = formData.get('username');
+  const password = formData.get('password');
+  if (typeof username !== 'string' || typeof password !== 'string') {
+    return { message: 'Enter your username and password.' };
+  }
+
+  const waiterName = username.trim();
+  const lockMinutes = await getLoginLockMinutes('waiter');
+  if (lockMinutes > 0) return { message: lockedMessage(lockMinutes) };
+
+  if (!verifyWaiterCredentials(waiterName, password)) {
+    const newLockMinutes = await recordLoginFailure('waiter');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return {
+      message: newLockMinutes > 0 ? lockedMessage(newLockMinutes) : 'Invalid username or password.',
+    };
+  }
+
+  await clearLoginFailures('waiter');
+  await createWaiterSession(waiterName);
+  redirect('/waiter');
+}
+
+export async function logoutWaiter() {
+  await clearWaiterSession();
+  redirect('/waiter/login');
+}
