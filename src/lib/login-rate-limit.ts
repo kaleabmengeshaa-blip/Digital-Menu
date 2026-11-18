@@ -9,7 +9,9 @@ const WINDOW_MS = 15 * 60 * 1000;
 const LOCK_MS = 15 * 60 * 1000;
 const STALE_MS = 24 * 60 * 60 * 1000;
 
-async function getAttemptKey() {
+export type LoginScope = 'admin' | 'waiter';
+
+async function getAttemptKey(scope: LoginScope) {
   const requestHeaders = await headers();
   // Vercel sets x-forwarded-for to the real client IP (first entry).
   const ip =
@@ -17,14 +19,14 @@ async function getAttemptKey() {
     requestHeaders.get('x-real-ip')?.trim() ||
     'unknown';
   // Store a hash rather than the raw IP address.
-  return createHash('sha256').update(`admin-login:${ip}`).digest('hex');
+  return createHash('sha256').update(`${scope}-login:${ip}`).digest('hex');
 }
 
 /** Returns the number of minutes the caller must wait, or 0 if they may try to log in. */
-export async function getLoginLockMinutes(): Promise<number> {
+export async function getLoginLockMinutes(scope: LoginScope = 'admin'): Promise<number> {
   try {
     const attempt = await prisma.adminLoginAttempt.findUnique({
-      where: { key: await getAttemptKey() },
+      where: { key: await getAttemptKey(scope) },
       select: { lockedUntil: true },
     });
     const remainingMs = (attempt?.lockedUntil?.getTime() ?? 0) - Date.now();
@@ -37,9 +39,9 @@ export async function getLoginLockMinutes(): Promise<number> {
 }
 
 /** Records a failed attempt. Returns minutes locked if this attempt triggered a lockout, else 0. */
-export async function recordLoginFailure(): Promise<number> {
+export async function recordLoginFailure(scope: LoginScope = 'admin'): Promise<number> {
   try {
-    const key = await getAttemptKey();
+    const key = await getAttemptKey(scope);
     const now = new Date();
     const windowStartCutoff = new Date(now.getTime() - WINDOW_MS);
 
@@ -68,9 +70,9 @@ export async function recordLoginFailure(): Promise<number> {
 }
 
 /** Clears the caller's failure count after a successful login and prunes stale rows. */
-export async function clearLoginFailures() {
+export async function clearLoginFailures(scope: LoginScope = 'admin') {
   try {
-    const key = await getAttemptKey();
+    const key = await getAttemptKey(scope);
     const staleCutoff = new Date(Date.now() - STALE_MS);
     await prisma.adminLoginAttempt.deleteMany({
       // A lockout resets windowStart, so anything older than STALE_MS is no longer locked.
