@@ -216,7 +216,7 @@ export default function AdminDashboardClient({ initialFeedback }: { initialFeedb
           <div className="flex flex-wrap items-center gap-2">
             <AdminLanguageCurrencySelect locale={locale} language={language} enabled={languageSwitcherEnabled} onChange={setLocale} onToggle={setLanguageSwitcherEnabled} toggleDisabled={isLoadingSwitcher || isSavingSwitcher} />
             {switcherError && <p role="alert" className="text-xs text-rose-300">{t(switcherError)}</p>}
-            <Link href="/?from=admin" className="rounded-xl border border-white/15 px-3 py-2 text-xs">{t("View Guest Menu")}</Link> <Link href="/waiter" target="_blank" rel="noreferrer" className="rounded-xl border border-white/15 px-3 py-2 text-xs">{t("Open Waiter Portal")}</Link>
+            <Link href="/waiter" target="_blank" rel="noreferrer" className="rounded-xl border border-white/15 px-3 py-2 text-xs">{t("Open Waiter Portal")}</Link>
             <form action={logoutAdmin}><button className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-3 py-2 text-xs"><LogOut className="h-4 w-4" />{t("Sign out")}</button></form>
           </div>
         </div>
