@@ -25,9 +25,11 @@ export default function LoginForm({ authConfigured }: { authConfigured: boolean 
 
       {!authConfigured && (
         <p className="mb-5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
-          Add WAITER_USERNAME, WAITER_PASSWORD, and a 32-character ADMIN_SESSION_SECRET to your environment, then restart the server.
+          Waiter sign-in is unavailable. Ask the administrator to enable waiter access.
         </p>
       )}
+
+      <p className="mb-4 text-sm text-stone-400">Use the username and password provided by your administrator.</p>
 
       <form action={formAction} className="space-y-4">
         <label className="block text-sm font-medium text-stone-300">
