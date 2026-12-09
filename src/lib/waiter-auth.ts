@@ -1,11 +1,13 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
+import { DEFAULT_HOTEL_SLUG, prisma } from '@/lib/prisma';
+import { verifyWaiterPassword } from '@/lib/waiter-password';
 
 export const WAITER_SESSION_COOKIE = 'hotel-waiter-session';
 
 const SESSION_TTL_SECONDS = 12 * 60 * 60; // one shift
 
-export type WaiterSession = { name: string };
+export type WaiterSession = { id: string; name: string };
 
 function getSessionSecret() {
   const secret = process.env.ADMIN_SESSION_SECRET;
@@ -25,29 +27,59 @@ function sign(payload: string, secret: string) {
 }
 
 export function isWaiterAuthConfigured() {
-  return Boolean(process.env.WAITER_USERNAME && process.env.WAITER_PASSWORD && getSessionSecret());
+  return Boolean(getSessionSecret());
 }
 
-// TEMPORARY: a single shared waiter login from .env. This will be replaced by per-waiter
-// accounts stored (hashed) in the database; the session already carries the waiter's name
-// so the rest of the app won't change when that happens.
-export function verifyWaiterCredentials(username: string, password: string) {
+export async function authenticateWaiterCredentials(
+  username: string,
+  password: string
+): Promise<WaiterSession | null> {
+  if (!getSessionSecret()) return null;
+
+  const hotel = await prisma.hotel.findUnique({
+    where: { slug: DEFAULT_HOTEL_SLUG },
+    select: { id: true },
+  });
+  if (!hotel) return null;
+
+  const accountCount = await prisma.waiterAccount.count({
+    where: { hotelId: hotel.id },
+  });
+  if (accountCount > 0) {
+    const account = await prisma.waiterAccount.findUnique({
+      where: {
+        hotelId_username: {
+          hotelId: hotel.id,
+          username: username.trim().toLowerCase(),
+        },
+      },
+      select: { id: true, name: true, passwordHash: true, isActive: true },
+    });
+    if (!account || !account.isActive) return null;
+    return (await verifyWaiterPassword(password, account.passwordHash))
+      ? { id: account.id, name: account.name }
+      : null;
+  }
+
   const expectedUsername = process.env.WAITER_USERNAME;
   const expectedPassword = process.env.WAITER_PASSWORD;
-  if (!expectedUsername || !expectedPassword || !getSessionSecret()) return false;
+  if (!expectedUsername || !expectedPassword) return null;
 
   const usernameMatches = safeStringEqual(username, expectedUsername);
   const passwordMatches = safeStringEqual(password, expectedPassword);
-  return usernameMatches && passwordMatches;
+  return usernameMatches && passwordMatches
+    ? { id: 'legacy', name: expectedUsername }
+    : null;
 }
 
-export async function createWaiterSession(name: string) {
+export async function createWaiterSession(id: string, name: string) {
   const secret = getSessionSecret();
   if (!secret) throw new Error('ADMIN_SESSION_SECRET must contain at least 32 characters.');
 
   const issuedAt = Math.floor(Date.now() / 1000);
+  const encodedId = Buffer.from(id, 'utf8').toString('base64url');
   const encodedName = Buffer.from(name, 'utf8').toString('base64url');
-  const payload = `${encodedName}.${issuedAt}.${issuedAt + SESSION_TTL_SECONDS}`;
+  const payload = `${encodedId}.${encodedName}.${issuedAt}.${issuedAt + SESSION_TTL_SECONDS}`;
   const token = `${payload}.${sign(payload, secret)}`;
 
   (await cookies()).set(WAITER_SESSION_COOKIE, token, {
@@ -70,10 +102,12 @@ export async function getWaiterSession(): Promise<WaiterSession | null> {
   const token = (await cookies()).get(WAITER_SESSION_COOKIE)?.value;
   if (!token) return null;
 
-  const [encodedName, issuedAtText, expiresAtText, signature, extra] = token.split('.');
-  if (!encodedName || !issuedAtText || !expiresAtText || !signature || extra !== undefined) return null;
+  const [encodedId, encodedName, issuedAtText, expiresAtText, signature, extra] = token.split('.');
+  if (!encodedId || !encodedName || !issuedAtText || !expiresAtText || !signature || extra !== undefined) {
+    return null;
+  }
 
-  const payload = `${encodedName}.${issuedAtText}.${expiresAtText}`;
+  const payload = `${encodedId}.${encodedName}.${issuedAtText}.${expiresAtText}`;
   const providedBuffer = Buffer.from(signature);
   const expectedBuffer = Buffer.from(sign(payload, secret));
   if (
@@ -94,5 +128,28 @@ export async function getWaiterSession(): Promise<WaiterSession | null> {
     expiresAt - issuedAt <= SESSION_TTL_SECONDS;
   if (!valid) return null;
 
-  return { name: Buffer.from(encodedName, 'base64url').toString('utf8') };
+  const id = Buffer.from(encodedId, 'base64url').toString('utf8');
+  const name = Buffer.from(encodedName, 'base64url').toString('utf8');
+  const hotel = await prisma.hotel.findUnique({
+    where: { slug: DEFAULT_HOTEL_SLUG },
+    select: { id: true },
+  });
+  if (!hotel) return null;
+
+  if (id === 'legacy') {
+    const accountCount = await prisma.waiterAccount.count({
+      where: { hotelId: hotel.id },
+    });
+    return accountCount === 0 &&
+      process.env.WAITER_USERNAME === name &&
+      Boolean(process.env.WAITER_PASSWORD)
+      ? { id, name }
+      : null;
+  }
+
+  const account = await prisma.waiterAccount.findFirst({
+    where: { id, hotelId: hotel.id, isActive: true },
+    select: { id: true, name: true },
+  });
+  return account;
 }

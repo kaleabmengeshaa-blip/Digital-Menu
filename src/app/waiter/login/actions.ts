@@ -6,7 +6,7 @@ import {
   clearWaiterSession,
   createWaiterSession,
   isWaiterAuthConfigured,
-  verifyWaiterCredentials,
+  authenticateWaiterCredentials,
 } from '@/lib/waiter-auth';
 import { clearLoginFailures, getLoginLockMinutes, recordLoginFailure } from '@/lib/login-rate-limit';
 
@@ -19,7 +19,7 @@ function lockedMessage(minutes: number) {
 export async function loginWaiter(_previousState: LoginState, formData: FormData): Promise<LoginState> {
   if (!isWaiterEnabled()) return { message: 'Waiter access is not available.' };
   if (!isWaiterAuthConfigured()) {
-    return { message: 'Waiter login is not configured. Set the WAITER variables and restart the server.' };
+    return { message: 'Waiter sign-in is unavailable. Ask the administrator to configure access.' };
   }
 
   const username = formData.get('username');
@@ -31,7 +31,8 @@ export async function loginWaiter(_previousState: LoginState, formData: FormData
   const lockMinutes = await getLoginLockMinutes('waiter');
   if (lockMinutes > 0) return { message: lockedMessage(lockMinutes) };
 
-  if (!verifyWaiterCredentials(username.trim(), password)) {
+  const waiter = await authenticateWaiterCredentials(username.trim(), password);
+  if (!waiter) {
     const newLockMinutes = await recordLoginFailure('waiter');
     await new Promise((resolve) => setTimeout(resolve, 500));
     return {
@@ -40,7 +41,7 @@ export async function loginWaiter(_previousState: LoginState, formData: FormData
   }
 
   await clearLoginFailures('waiter');
-  await createWaiterSession(username.trim());
+  await createWaiterSession(waiter.id, waiter.name);
   redirect('/waiter');
 }
 

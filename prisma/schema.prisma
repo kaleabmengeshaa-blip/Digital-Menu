@@ -33,6 +33,7 @@ model Hotel {
   feedbacks   Feedback[]
   guestSelections GuestSelection[]
   orders      Order[]
+  waiters     WaiterAccount[]
   @@index([slug])
 }
 
@@ -147,6 +148,20 @@ model OrderItem {
   unitPrice     Decimal  @db.Decimal(10, 2)
   unitPriceUsd  Decimal? @db.Decimal(10, 2)
   @@index([orderId])
+}
+
+model WaiterAccount {
+  id           String   @id @default(uuid())
+  hotelId      String
+  hotel        Hotel    @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  name         String
+  username     String
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  @@unique([hotelId, username])
+  @@index([hotelId, isActive])
 }
 
 // Failed admin login attempts, keyed by a hash of the client IP, used to slow down
