@@ -87,8 +87,8 @@ function WaiterCard({
           Set a new password
           <input
             required
-            minLength={12}
-            maxLength={128}
+            minLength={6}
+            maxLength={6}           pattern="(?=.*[A-Za-z])(?=.*[0-9]).{6}"           title="Use exactly 6 characters, including at least one letter and one number."
             type="password"
             autoComplete="new-password"
             value={password}
@@ -211,8 +211,8 @@ export default function WaiterManagement() {
           <input required minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" autoComplete="off" value={username} onChange={(event) => setUsername(event.target.value)} className="mt-1 block w-full rounded-lg border border-white/15 bg-stone-900 px-3 py-2 text-sm text-white" />
         </label>
         <label className="text-xs text-stone-400">
-          Password (12+ characters)
-          <input required minLength={12} maxLength={128} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className="mt-1 block w-full rounded-lg border border-white/15 bg-stone-900 px-3 py-2 text-sm text-white" />
+          Password (6 characters, letter + number)
+          <input required minLength={6} maxLength={6}           pattern="(?=.*[A-Za-z])(?=.*[0-9]).{6}"           title="Use exactly 6 characters, including at least one letter and one number." type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className="mt-1 block w-full rounded-lg border border-white/15 bg-stone-900 px-3 py-2 text-sm text-white" />
         </label>
         <button disabled={savingNew} className="inline-flex items-center justify-center gap-2 self-end rounded-lg bg-amber-500 px-4 py-2 text-sm font-bold text-stone-950 disabled:opacity-50">
           <UserPlus className="h-4 w-4" />
