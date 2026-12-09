@@ -22,7 +22,7 @@ function getString(value: unknown, minLength: number, maxLength: number) {
 }
 
 function getPassword(value: unknown) {
-  return typeof value === 'string' && value.trim().length >= 12 && value.length <= 128
+  return typeof value === 'string' && value.length === 6 && /[A-Za-z]/.test(value) && /[0-9]/.test(value)
     ? value
     : null;
 }
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
   const password = getPassword(body.password);
   if (!name || !username || !/^[a-z0-9._-]+$/.test(username) || !password) {
     return NextResponse.json(
-      { error: 'Enter a name, a valid 3-32 character username, and a password of at least 12 characters.' },
+      { error: 'Enter a name, a valid 3-32 character username, and a 6-character password containing a letter and a number.' },
       { status: 400 }
     );
   }
@@ -138,7 +138,7 @@ export async function PATCH(request: Request) {
   if ('password' in body) {
     const password = getPassword(body.password);
     if (!password) {
-      return NextResponse.json({ error: 'Password must be between 12 and 128 characters.' }, { status: 400 });
+      return NextResponse.json({ error: 'Password must be exactly 6 characters and contain a letter and a number.' }, { status: 400 });
     }
     passwordToHash = password;
   }
