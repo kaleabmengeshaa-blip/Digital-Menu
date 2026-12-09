@@ -8,6 +8,18 @@ datasource db {
   // url is configured in prisma.config.ts (Prisma 7 requirement)
 }
 
+enum OrderLocationType {
+  TABLE
+  ROOM
+}
+
+enum OrderStatus {
+  NEW
+  PREPARING
+  SERVED
+  CANCELLED
+}
+
 model Hotel {
   id          String     @id @default(uuid())
   name        String
@@ -20,6 +32,7 @@ model Hotel {
   categories  Category[]
   feedbacks   Feedback[]
   guestSelections GuestSelection[]
+  orders      Order[]
   @@index([slug])
 }
 
@@ -104,6 +117,36 @@ model GuestSelectionItem {
   updatedAt     DateTime       @updatedAt
   @@unique([selectionId, menuItemId])
   @@index([selectionId])
+}
+
+model Order {
+  id             String            @id @default(uuid())
+  number         Int               @unique @default(autoincrement())
+  hotelId        String
+  hotel          Hotel             @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  locationType   OrderLocationType
+  locationNumber String
+  waiterName     String
+  note           String?
+  status         OrderStatus       @default(NEW)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  items          OrderItem[]
+  @@index([hotelId, createdAt])
+  @@index([hotelId, status])
+}
+
+model OrderItem {
+  id            String   @id @default(uuid())
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId    String?
+  name          String
+  categoryName  String
+  quantity      Int
+  unitPrice     Decimal  @db.Decimal(10, 2)
+  unitPriceUsd  Decimal? @db.Decimal(10, 2)
+  @@index([orderId])
 }
 
 // Failed admin login attempts, keyed by a hash of the client IP, used to slow down
