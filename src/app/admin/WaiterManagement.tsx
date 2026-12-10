@@ -20,13 +20,11 @@ type WaiterUpdate = {
 function WaiterCard({
   waiter,
   saving,
-  canDelete,
   onUpdate,
   onDelete,
 }: {
   waiter: WaiterAccount;
   saving: boolean;
-  canDelete: boolean;
   onUpdate: (id: string, update: WaiterUpdate) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }) {
@@ -80,21 +78,15 @@ function WaiterCard({
           </button>
           <button
             type="button"
-            disabled={saving || !canDelete}
+            disabled={saving}
             onClick={() => void deleteAccount()}
             className="inline-flex items-center gap-1 rounded-lg border border-rose-400/40 px-3 py-2 text-xs text-rose-300 disabled:opacity-50"
-            title={!canDelete ? 'The last waiter account cannot be deleted.' : undefined}
           >
             <Trash2 className="h-3.5 w-3.5" />
             Delete account
           </button>
         </div>
       </div>
-      {!canDelete && (
-        <p className="text-xs text-stone-500">
-          The last waiter account can’t be deleted because that could re-enable the shared login. Disable it instead.
-        </p>
-      )}
 
       <form onSubmit={saveName} className="flex flex-wrap items-end gap-2">
         <label className="min-w-48 flex-1 text-xs text-stone-400">
@@ -139,6 +131,7 @@ function WaiterCard({
 
 export default function WaiterManagement() {
   const [waiters, setWaiters] = useState<WaiterAccount[]>([]);
+  const [waiterAccountsEverCreated, setWaiterAccountsEverCreated] = useState(false);
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -154,7 +147,10 @@ export default function WaiterManagement() {
       .then(async (response) => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Could not load waiter accounts.');
-        if (active) setWaiters(result.waiters as WaiterAccount[]);
+        if (active) {
+          setWaiters(result.waiters as WaiterAccount[]);
+          setWaiterAccountsEverCreated(result.waiterAccountsEverCreated === true);
+        }
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not load waiter accounts.');
@@ -181,6 +177,7 @@ export default function WaiterManagement() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not create waiter account.');
       setWaiters((current) => [...current, result.waiter as WaiterAccount].sort((a, b) => a.name.localeCompare(b.name)));
+      setWaiterAccountsEverCreated(true);
       setName('');
       setUsername('');
       setPassword('');
@@ -282,7 +279,9 @@ export default function WaiterManagement() {
         <p role="status" className="text-sm text-stone-400">Loading waiter accounts...</p>
       ) : waiters.length === 0 ? (
         <p className="rounded-xl border border-white/10 bg-stone-950 p-4 text-sm text-stone-400">
-          No individual waiter accounts yet. The configured shared login remains available until the first account is added.
+          {waiterAccountsEverCreated
+            ? 'No waiter accounts remain. Add an account to restore waiter portal access.'
+            : 'No individual waiter accounts yet. The configured shared login remains available until the first account is added.'}
         </p>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
@@ -291,7 +290,6 @@ export default function WaiterManagement() {
               key={waiter.id}
               waiter={waiter}
               saving={savingWaiter}
-              canDelete={waiters.length > 1}
               onUpdate={updateWaiter}
               onDelete={deleteWaiter}
             />
