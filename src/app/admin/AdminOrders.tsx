@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDown, RefreshCw } from "lucide-react";
+import { ChevronDown, RefreshCw, Trash2 } from "lucide-react";
 
 type OrderStatus = "NEW" | "PREPARING" | "SERVED" | "CANCELLED";
 
@@ -81,6 +81,8 @@ export default function AdminOrders() {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [expandedWaiter, setExpandedWaiter] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const waiterNames = Array.from(new Set(orders.map((order) => order.waiterName)))
     .sort((left, right) => left.localeCompare(right));
@@ -148,6 +150,7 @@ export default function AdminOrders() {
       </div>
 
       {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {deleteError && <p role="alert" className="text-sm text-rose-300">{deleteError}</p>}
 
       {loading ? (
         <p role="status" className="text-sm text-stone-400">Loading orders...</p>
@@ -162,7 +165,34 @@ export default function AdminOrders() {
             const isExpanded = expandedWaiter === waiterName;
             const ordersId = `waiter-orders-${index}`;
 
-            return (
+            const deleteOrder = async (order: AdminOrder) => {
+    if (deletingOrderId !== null || !window.confirm("Delete order #" + order.number + "? This cannot be undone.")) return;
+
+    setDeletingOrderId(order.id);
+    setDeleteError("");
+    try {
+      const response = await fetch("/api/admin/orders", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: order.id }),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        const message = isRecord(result) && typeof result.error === "string"
+          ? result.error
+          : "Could not delete order.";
+        throw new Error(message);
+      }
+
+      setOrders((current) => current.filter((currentOrder) => currentOrder.id !== order.id));
+    } catch (deleteError) {
+      setDeleteError(deleteError instanceof Error ? deleteError.message : "Could not delete order.");
+    } finally {
+      setDeletingOrderId(null);
+    }
+  };
+
+  return (
               <section key={waiterName} className="overflow-hidden rounded-xl border border-white/10 bg-stone-950">
                 <button
                   type="button"
@@ -233,7 +263,7 @@ export default function AdminOrders() {
                         )}
 
                         <p className="text-right text-sm font-bold text-amber-300">
-                          Total: {getOrderTotal(order)}
+                          Total: {getOrderTotal(order)} <button type="button" aria-label={"Delete order #" + order.number} disabled={deletingOrderId !== null} onClick={() => void deleteOrder(order)} className="ml-3 inline-flex items-center gap-1 rounded-lg border border-rose-400/40 px-2.5 py-1.5 text-xs text-rose-300 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" aria-hidden="true" />{deletingOrderId === order.id ? "Deleting..." : "Delete order"}</button>
                         </p>
                       </article>
                     ))}
