@@ -1,11 +1,11 @@
 import { redirect } from 'next/navigation';
-import { getWaiterSession, isWaiterAuthConfigured } from '@/lib/waiter-auth';
+import { getWaiterPortalIdentity, isWaiterAuthConfigured } from '@/lib/waiter-auth';
 import LoginForm from './LoginForm';
 
 export const dynamic = 'force-dynamic';
 
 export default async function WaiterLoginPage() {
-  if (await getWaiterSession()) redirect('/waiter');
+  if (await getWaiterPortalIdentity()) redirect('/waiter');
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#0d0f12] px-4 py-10 text-stone-100">
