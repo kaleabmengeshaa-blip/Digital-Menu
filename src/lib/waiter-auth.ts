@@ -38,7 +38,7 @@ export async function authenticateWaiterCredentials(
 
   const hotel = await prisma.hotel.findUnique({
     where: { slug: DEFAULT_HOTEL_SLUG },
-    select: { id: true },
+    select: { id: true, waiterAccountsEverCreated: true },
   });
   if (!hotel) return null;
 
@@ -60,6 +60,7 @@ export async function authenticateWaiterCredentials(
       ? { id: account.id, name: account.name }
       : null;
   }
+  if (hotel.waiterAccountsEverCreated) return null;
 
   const expectedUsername = process.env.WAITER_USERNAME;
   const expectedPassword = process.env.WAITER_PASSWORD;
@@ -132,15 +133,12 @@ export async function getWaiterSession(): Promise<WaiterSession | null> {
   const name = Buffer.from(encodedName, 'base64url').toString('utf8');
   const hotel = await prisma.hotel.findUnique({
     where: { slug: DEFAULT_HOTEL_SLUG },
-    select: { id: true },
+    select: { id: true, waiterAccountsEverCreated: true },
   });
   if (!hotel) return null;
 
   if (id === 'legacy') {
-    const accountCount = await prisma.waiterAccount.count({
-      where: { hotelId: hotel.id },
-    });
-    return accountCount === 0 &&
+    return !hotel.waiterAccountsEverCreated &&
       process.env.WAITER_USERNAME === name &&
       Boolean(process.env.WAITER_PASSWORD)
       ? { id, name }

@@ -33,7 +33,7 @@ function getPassword(value: unknown) {
 async function getHotel() {
   return prisma.hotel.findUnique({
     where: { slug: DEFAULT_HOTEL_SLUG },
-    select: { id: true },
+    select: { id: true, waiterAccountsEverCreated: true },
   });
 }
 
@@ -51,7 +51,10 @@ export async function GET() {
       orderBy: [{ name: 'asc' }, { createdAt: 'asc' }],
       select: waiterSelect,
     });
-    return NextResponse.json({ waiters });
+    return NextResponse.json({
+      waiters,
+      waiterAccountsEverCreated: hotel.waiterAccountsEverCreated,
+    });
   } catch (error) {
     console.error('Could not load waiter accounts:', error);
     return NextResponse.json({ error: 'Could not load waiter accounts.' }, { status: 500 });
@@ -85,14 +88,20 @@ export async function POST(request: Request) {
     const hotel = await getHotel();
     if (!hotel) return NextResponse.json({ error: 'Hotel not found.' }, { status: 404 });
 
-    const waiter = await prisma.waiterAccount.create({
-      data: {
-        hotelId: hotel.id,
-        name,
-        username,
-        passwordHash: await hashWaiterPassword(password),
-      },
-      select: waiterSelect,
+    const waiter = await prisma.$transaction(async (transaction) => {
+      await transaction.hotel.update({
+        where: { id: hotel.id },
+        data: { waiterAccountsEverCreated: true },
+      });
+      return transaction.waiterAccount.create({
+        data: {
+          hotelId: hotel.id,
+          name,
+          username,
+          passwordHash: await hashWaiterPassword(password),
+        },
+        select: waiterSelect,
+      });
     });
     return NextResponse.json({ waiter }, { status: 201 });
   } catch (error) {
@@ -195,39 +204,14 @@ export async function DELETE(request: Request) {
     const hotel = await getHotel();
     if (!hotel) return NextResponse.json({ error: 'Hotel not found.' }, { status: 404 });
 
-    const result = await prisma.$transaction(async (transaction) => {
-      const existing = await transaction.waiterAccount.findFirst({
-        where: { id, hotelId: hotel.id },
-        select: { id: true },
-      });
-      if (!existing) return 'not-found' as const;
-
-      const accountCount = await transaction.waiterAccount.count({
-        where: { hotelId: hotel.id },
-      });
-      if (accountCount <= 1) return 'last-account' as const;
-
-      await transaction.waiterAccount.delete({ where: { id: existing.id } });
-      return 'deleted' as const;
-    }, { isolationLevel: 'Serializable' });
-
-    if (result === 'not-found') {
+    const result = await prisma.waiterAccount.deleteMany({
+      where: { id, hotelId: hotel.id },
+    });
+    if (result.count === 0) {
       return NextResponse.json({ error: 'Waiter account not found.' }, { status: 404 });
-    }
-    if (result === 'last-account') {
-      return NextResponse.json(
-        { error: 'The last waiter account cannot be deleted because that could re-enable the shared login. Disable it instead.' },
-        { status: 409 }
-      );
     }
     return NextResponse.json({ ok: true });
   } catch (error) {
-    if (isRecord(error) && error.code === 'P2034') {
-      return NextResponse.json(
-        { error: 'Waiter accounts changed during deletion. Refresh and try again.' },
-        { status: 409 }
-      );
-    }
     console.error('Could not delete waiter account:', error);
     return NextResponse.json({ error: 'Could not delete waiter account.' }, { status: 500 });
   }

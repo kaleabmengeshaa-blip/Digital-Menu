@@ -26,6 +26,7 @@ model Hotel {
   slug        String     @unique
   logoUrl     String?
   themeColor  String     @default("#2563eb")
+  waiterAccountsEverCreated Boolean @default(false)
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   tables      Table[]
