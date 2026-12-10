@@ -2,7 +2,7 @@
 
 import { DEFAULT_HOTEL_SLUG, prisma } from '@/lib/prisma';
 import { isWaiterEnabled } from '@/lib/features';
-import { getWaiterSession } from '@/lib/waiter-auth';
+import { getWaiterPortalIdentity } from '@/lib/waiter-auth';
 
 type RequestedItem = {
   menuItemId: string;
@@ -20,8 +20,8 @@ function fail(message: string) {
 export async function createWaiterOrder(input: unknown) {
   if (!isWaiterEnabled()) return fail('Waiter access is not available.');
 
-  const session = await getWaiterSession();
-  if (!session) return fail('Your waiter session has expired. Please sign in again.');
+  const identity = await getWaiterPortalIdentity();
+  if (!identity) return fail('Your session has expired. Please sign in again.');
 
   if (!isRecord(input)) return fail('Invalid order details.');
 
@@ -136,7 +136,7 @@ export async function createWaiterOrder(input: unknown) {
         hotelId: hotel.id,
         locationType,
         locationNumber: input.locationNumber.trim(),
-        waiterName: session.name,
+        waiterName: identity.name,
         note: rawNote.trim() || null,
         items: { create: orderItems },
       },
