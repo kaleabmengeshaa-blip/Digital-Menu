@@ -22,7 +22,10 @@ function getString(value: unknown, minLength: number, maxLength: number) {
 }
 
 function getPassword(value: unknown) {
-  return typeof value === 'string' && value.length === 6 && /[A-Za-z]/.test(value) && /[0-9]/.test(value)
+  return typeof value === 'string' &&
+    value.length === 6 &&
+    /[A-Za-z]/.test(value) &&
+    /[0-9]/.test(value)
     ? value
     : null;
 }
@@ -138,7 +141,10 @@ export async function PATCH(request: Request) {
   if ('password' in body) {
     const password = getPassword(body.password);
     if (!password) {
-      return NextResponse.json({ error: 'Password must be exactly 6 characters and contain a letter and a number.' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Password must be exactly 6 characters and contain a letter and a number.' },
+        { status: 400 }
+      );
     }
     passwordToHash = password;
   }
@@ -166,5 +172,63 @@ export async function PATCH(request: Request) {
   } catch (error) {
     console.error('Could not update waiter account:', error);
     return NextResponse.json({ error: 'Could not update waiter account.' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
+  }
+  if (!isRecord(body)) return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
+
+  const id = getString(body.id, 1, 64);
+  if (!id) return NextResponse.json({ error: 'Waiter account ID is required.' }, { status: 400 });
+
+  try {
+    const hotel = await getHotel();
+    if (!hotel) return NextResponse.json({ error: 'Hotel not found.' }, { status: 404 });
+
+    const result = await prisma.$transaction(async (transaction) => {
+      const existing = await transaction.waiterAccount.findFirst({
+        where: { id, hotelId: hotel.id },
+        select: { id: true },
+      });
+      if (!existing) return 'not-found' as const;
+
+      const accountCount = await transaction.waiterAccount.count({
+        where: { hotelId: hotel.id },
+      });
+      if (accountCount <= 1) return 'last-account' as const;
+
+      await transaction.waiterAccount.delete({ where: { id: existing.id } });
+      return 'deleted' as const;
+    }, { isolationLevel: 'Serializable' });
+
+    if (result === 'not-found') {
+      return NextResponse.json({ error: 'Waiter account not found.' }, { status: 404 });
+    }
+    if (result === 'last-account') {
+      return NextResponse.json(
+        { error: 'The last waiter account cannot be deleted because that could re-enable the shared login. Disable it instead.' },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    if (isRecord(error) && error.code === 'P2034') {
+      return NextResponse.json(
+        { error: 'Waiter accounts changed during deletion. Refresh and try again.' },
+        { status: 409 }
+      );
+    }
+    console.error('Could not delete waiter account:', error);
+    return NextResponse.json({ error: 'Could not delete waiter account.' }, { status: 500 });
   }
 }
