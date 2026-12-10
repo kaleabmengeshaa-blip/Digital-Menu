@@ -76,3 +76,70 @@ export async function GET() {
     );
   }
 }
+
+
+export async function DELETE(request: Request) {
+  if (!(await isAdminAuthenticated())) {
+    return NextResponse.json(
+      { error: "Administrator sign-in required." },
+      { status: 401, headers: noCacheHeaders }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid request body." },
+      { status: 400, headers: noCacheHeaders }
+    );
+  }
+
+  const id =
+    typeof body === "object" &&
+    body !== null &&
+    !Array.isArray(body) &&
+    "id" in body &&
+    typeof body.id === "string"
+      ? body.id.trim()
+      : "";
+  if (!id) {
+    return NextResponse.json(
+      { error: "Order ID is required." },
+      { status: 400, headers: noCacheHeaders }
+    );
+  }
+
+  try {
+    const hotel = await prisma.hotel.findUnique({
+      where: { slug: DEFAULT_HOTEL_SLUG },
+      select: { id: true },
+    });
+
+    if (!hotel) {
+      return NextResponse.json(
+        { error: "Hotel not found." },
+        { status: 404, headers: noCacheHeaders }
+      );
+    }
+
+    const result = await prisma.order.deleteMany({
+      where: { id, hotelId: hotel.id },
+    });
+    if (result.count === 0) {
+      return NextResponse.json(
+        { error: "Order not found." },
+        { status: 404, headers: noCacheHeaders }
+      );
+    }
+
+    return NextResponse.json({ ok: true }, { headers: noCacheHeaders });
+  } catch (error) {
+    console.error("Could not delete admin order:", error);
+    return NextResponse.json(
+      { error: "Could not delete order." },
+      { status: 500, headers: noCacheHeaders }
+    );
+  }
+}
