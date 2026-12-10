@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
+import { isAdminAuthenticated } from '@/lib/admin-auth';
 import { DEFAULT_HOTEL_SLUG, prisma } from '@/lib/prisma';
 import { verifyWaiterPassword } from '@/lib/waiter-password';
 
@@ -28,6 +29,18 @@ function sign(payload: string, secret: string) {
 
 export function isWaiterAuthConfigured() {
   return Boolean(getSessionSecret());
+}
+
+export type WaiterPortalIdentity =
+  | { role: 'admin'; name: 'Admin' }
+  | { role: 'waiter'; id: string; name: string };
+
+export async function getWaiterPortalIdentity(): Promise<WaiterPortalIdentity | null> {
+  // Prefer the admin identity when both admin and waiter sessions exist in one browser.
+  if (await isAdminAuthenticated()) return { role: 'admin', name: 'Admin' };
+
+  const waiter = await getWaiterSession();
+  return waiter ? { role: 'waiter', ...waiter } : null;
 }
 
 export async function authenticateWaiterCredentials(
