@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { ChevronDown, RefreshCw } from "lucide-react";
 
 type OrderStatus = "NEW" | "PREPARING" | "SERVED" | "CANCELLED";
 
@@ -79,8 +79,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export default function AdminOrders() {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [expandedWaiter, setExpandedWaiter] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const waiterNames = Array.from(new Set(orders.map((order) => order.waiterName)))
+    .sort((left, right) => left.localeCompare(right));
 
   useEffect(() => {
     let mounted = true;
@@ -136,7 +139,7 @@ export default function AdminOrders() {
     <section className="space-y-4 border-t border-white/10 pt-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold">Waiter orders</h2>
+          <h2 className="text-2xl font-bold">Orders by waiter</h2>
           <p className="text-xs text-stone-400">
             {orders.length} recent {orders.length === 1 ? "order" : "orders"} · Updates every 5 seconds
           </p>
@@ -153,63 +156,92 @@ export default function AdminOrders() {
           No waiter orders yet.
         </p>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {orders.map((order) => (
-            <article key={order.id} className="space-y-3 rounded-xl border border-white/10 bg-stone-950 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-bold">Order #{order.number}</h3>
-                  <time className="text-xs text-stone-500" dateTime={order.createdAt}>
-                    {ORDER_DATE_FORMAT.format(new Date(order.createdAt))}
-                  </time>
-                </div>
-                <span className={`rounded-full border px-2.5 py-1 text-xs ${ORDER_STATUS_STYLES[order.status]}`}>
-                  {ORDER_STATUS_LABELS[order.status]}
-                </span>
-              </div>
+        <div className="space-y-3">
+          {waiterNames.map((waiterName, index) => {
+            const waiterOrders = orders.filter((order) => order.waiterName === waiterName);
+            const isExpanded = expandedWaiter === waiterName;
+            const ordersId = `waiter-orders-${index}`;
 
-              <dl className="grid grid-cols-2 gap-3 border-y border-white/10 py-3 text-sm">
-                <div>
-                  <dt className="text-xs text-stone-500">Table / room</dt>
-                  <dd className="font-semibold">
-                    {order.locationType === "TABLE" ? "Table" : "Room"} {order.locationNumber}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-stone-500">Taken by</dt>
-                  <dd className="font-semibold">{order.waiterName}</dd>
-                </div>
-              </dl>
-
-              <ul className="space-y-2 text-sm">
-                {order.items.map((item) => (
-                  <li key={item.id} className="flex justify-between gap-3">
-                    <span>
-                      <span className="text-amber-300">{item.quantity}×</span> {item.name}
-                      <small className="ml-2 text-stone-500">{item.categoryName}</small>
+            return (
+              <section key={waiterName} className="overflow-hidden rounded-xl border border-white/10 bg-stone-950">
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  aria-controls={ordersId}
+                  onClick={() => setExpandedWaiter(isExpanded ? null : waiterName)}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-white/5"
+                >
+                  <span>
+                    <span className="block font-semibold text-white">{waiterName}</span>
+                    <span className="mt-1 block text-xs text-stone-400">
+                      {waiterOrders.length} {waiterOrders.length === 1 ? "order" : "orders"}
                     </span>
-                    <span className="whitespace-nowrap text-stone-300">
-                      {item.unitPrice > 0
-                        ? formatCurrency(item.unitPrice * item.quantity, "ETB")
-                        : item.unitPriceUsd !== null
-                          ? formatCurrency(item.unitPriceUsd * item.quantity, "USD")
-                          : "—"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={`h-5 w-5 shrink-0 text-stone-400 transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                  />
+                </button>
 
-              {order.note && (
-                <p className="border-t border-white/10 pt-3 text-sm text-stone-300">
-                  <span className="text-stone-500">Note:</span> {order.note}
-                </p>
-              )}
+                {isExpanded && (
+                  <div id={ordersId} className="grid gap-4 border-t border-white/10 p-4 lg:grid-cols-2">
+                    {waiterOrders.map((order) => (
+                      <article key={order.id} className="space-y-3 rounded-xl border border-white/10 bg-black/20 p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <h3 className="font-bold">Order #{order.number}</h3>
+                            <time className="text-xs text-stone-500" dateTime={order.createdAt}>
+                              {ORDER_DATE_FORMAT.format(new Date(order.createdAt))}
+                            </time>
+                          </div>
+                          <span className={`rounded-full border px-2.5 py-1 text-xs ${ORDER_STATUS_STYLES[order.status]}`}>
+                            {ORDER_STATUS_LABELS[order.status]}
+                          </span>
+                        </div>
 
-              <p className="text-right text-sm font-bold text-amber-300">
-                Total: {getOrderTotal(order)}
-              </p>
-            </article>
-          ))}
+                        <dl className="border-y border-white/10 py-3 text-sm">
+                          <div>
+                            <dt className="text-xs text-stone-500">Table / room</dt>
+                            <dd className="font-semibold">
+                              {order.locationType === "TABLE" ? "Table" : "Room"} {order.locationNumber}
+                            </dd>
+                          </div>
+                        </dl>
+
+                        <ul className="space-y-2 text-sm">
+                          {order.items.map((item) => (
+                            <li key={item.id} className="flex justify-between gap-3">
+                              <span>
+                                <span className="text-amber-300">{item.quantity}×</span> {item.name}
+                                <small className="ml-2 text-stone-500">{item.categoryName}</small>
+                              </span>
+                              <span className="whitespace-nowrap text-stone-300">
+                                {item.unitPrice > 0
+                                  ? formatCurrency(item.unitPrice * item.quantity, "ETB")
+                                  : item.unitPriceUsd !== null
+                                    ? formatCurrency(item.unitPriceUsd * item.quantity, "USD")
+                                    : "—"}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        {order.note && (
+                          <p className="border-t border-white/10 pt-3 text-sm text-stone-300">
+                            <span className="text-stone-500">Note:</span> {order.note}
+                          </p>
+                        )}
+
+                        <p className="text-right text-sm font-bold text-amber-300">
+                          Total: {getOrderTotal(order)}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
     </section>
