@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { ConciergeBell, LogOut } from 'lucide-react';
-import { getWaiterSession } from '@/lib/waiter-auth';
+import { getWaiterPortalIdentity } from '@/lib/waiter-auth';
 import { DEFAULT_HOTEL_SLUG, prisma } from '@/lib/prisma';
 import { logoutWaiter } from './login/actions';
 import WaiterOrderClient from './WaiterOrderClient';
@@ -8,8 +8,8 @@ import WaiterOrderClient from './WaiterOrderClient';
 export const dynamic = 'force-dynamic';
 
 export default async function WaiterPage() {
-  const session = await getWaiterSession();
-  if (!session) redirect('/waiter/login');
+  const identity = await getWaiterPortalIdentity();
+  if (!identity) redirect('/waiter/login');
 
   const hotel = await prisma.hotel.findUnique({
     where: { slug: DEFAULT_HOTEL_SLUG },
@@ -106,11 +106,11 @@ export default async function WaiterPage() {
               <ConciergeBell className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-amber-400">Staff Portal</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-amber-400">{identity.role === 'admin' ? 'Admin Portal' : 'Staff Portal'}</p>
               <h1 className="text-lg font-bold text-white">Orders</h1>
             </div>
           </div>
-          <form action={logoutWaiter}>
+          {identity.role === 'admin' && <a href="/admin" className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm text-stone-300 transition hover:bg-white/5 hover:text-white">Return to admin</a>}<form action={logoutWaiter} hidden={identity.role === 'admin'}>
             <button
               type="submit"
               className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm text-stone-300 transition hover:bg-white/5 hover:text-white"
@@ -121,7 +121,7 @@ export default async function WaiterPage() {
           </form>
         </header>
 
-        <p className="mt-5 text-sm text-stone-400">Signed in as {session.name}.</p>
+        <p className="mt-5 text-sm text-stone-400">Signed in as {identity.name}.</p>
         <WaiterOrderClient categories={categories} initialOrders={recentOrders} />
       </div>
     </main>
