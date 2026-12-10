@@ -106,11 +106,21 @@ export default async function WaiterPage() {
               <ConciergeBell className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-amber-400">{identity.role === 'admin' ? 'Admin Portal' : 'Staff Portal'}</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-amber-400">
+                {identity.role === 'admin' ? 'Admin Portal' : 'Staff Portal'}
+              </p>
               <h1 className="text-lg font-bold text-white">Orders</h1>
             </div>
           </div>
-          {identity.role === 'admin' && <a href="/admin" className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm text-stone-300 transition hover:bg-white/5 hover:text-white">Return to admin</a>}<form action={logoutWaiter} hidden={identity.role === 'admin'}>
+          {identity.role === 'admin' && (
+            <a
+              href="/admin"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm text-stone-300 transition hover:bg-white/5 hover:text-white"
+            >
+              Return to admin
+            </a>
+          )}
+          <form action={logoutWaiter} hidden={identity.role === 'admin'}>
             <button
               type="submit"
               className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm text-stone-300 transition hover:bg-white/5 hover:text-white"
